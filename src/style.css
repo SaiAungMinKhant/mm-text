@@ -1,0 +1,13 @@
+/* The #\# weighs as much as an id, so a class with its own line height does not win. */
+:is(
+    [data-mm],
+    :lang(my), :lang(shn), :lang(mnw), :lang(ksw), :lang(pwo), :lang(kjp), :lang(blk), :lang(kht), :lang(kyu)
+  ):not([data-mm="false"], #\#) {
+  line-height: var(--mm-line, 1.9);
+  letter-spacing: 0;
+
+  /* Browsers give a dropdown its own line height whatever a page says, so it gets the height instead. */
+  &:is(select) {
+    min-height: calc(var(--mm-line, 1.9) * 1em + 4px);
+  }
+}
