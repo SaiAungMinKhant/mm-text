@@ -30,6 +30,6 @@ import { MmText, MmTextInput } from "mm-text/native";
 <MmText font="NotoSans" mmFont="NotoSansMyanmar">Hello မင်္ဂလာပါ</MmText>
 ```
 
-Tested in Chrome, Firefox, Safari's engine and on Android. Not tested on iPhone.
+Tested in Chrome, Firefox, Safari's engine and Android 17 (in an emulator). Not tested on iPhone.
 
 [MIT](LICENSE)
