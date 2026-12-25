@@ -1,10 +1,16 @@
-import { Children, useState, type ReactNode } from "react";
-import { PixelRatio, Platform, StyleSheet, Text, TextInput, type TextInputProps, type TextProps } from "react-native";
+import { Children, createContext, isValidElement, useContext, useState, type ReactNode } from "react";
+import {
+  PixelRatio, Platform, StyleSheet, Text as OwnText, TextInput as OwnTextInput, type TextInputProps, type TextProps,
+} from "react-native";
 
 import { hasMyanmar, splitMyanmar } from "./script.ts";
 
-type Fonts = {
-  /** The family for everything that is not Myanmar script. */
+// Kept from the start: patchText puts others in their place.
+const Text = OwnText;
+const TextInput = OwnTextInput;
+
+export type Fonts = {
+  /** The family for everything that is not Myanmar script, unless the style names one. */
   font?: string;
   /** The family for Myanmar script. */
   mmFont: string;
@@ -14,8 +20,14 @@ type Fonts = {
 
 const LINE = 1.9;
 const isWords = (child: ReactNode) => typeof child === "number" || (typeof child === "string" && child !== "");
-const tallLine = (style: TextProps["style"], line: number) => ({
-  lineHeight: (StyleSheet.flatten(style)?.fontSize ?? 14) * line,
+const wordsIn = (node: ReactNode): string => {
+  if (isWords(node)) return String(node);
+  if (Array.isArray(node)) return node.map(wordsIn).join("");
+  return isValidElement<{ children?: ReactNode }>(node) ? wordsIn(node.props.children) : "";
+};
+/** The least line that holds the text. A bigger one in the style stays. */
+const tallLine = (lineHeight = 0, fontSize: number, line: number) => ({
+  lineHeight: Math.max(lineHeight, fontSize * line),
   letterSpacing: 0,
 });
 
@@ -24,10 +36,12 @@ const tallLine = (style: TextProps["style"], line: number) => ({
  * then. A field that isn't told its line is measured too short, so it gets one that makes up for the difference.
  */
 const isEnlarged = () => Platform.OS === "android" && Number(Platform.Version) >= 34 && PixelRatio.getFontScale() > 1;
-const textLine = (style: TextProps["style"], line: number) =>
-  isEnlarged() ? { lineHeight: undefined, letterSpacing: 0 } : tallLine(style, line);
-const fieldLine = (style: TextProps["style"], line: number) =>
-  tallLine(style, isEnlarged() ? line * (1 + (PixelRatio.getFontScale() - 1) * 0.8) : line);
+const textLine = (...at: Parameters<typeof tallLine>) =>
+  isEnlarged() ? { lineHeight: undefined, letterSpacing: 0 } : tallLine(...at);
+const enlargedBy = () => (isEnlarged() ? 1 + (PixelRatio.getFontScale() - 1) * 0.8 : 1);
+
+/** What a text inside another text takes over from it. */
+export const Outer = createContext<(Fonts & { fontSize: number }) | null>(null);
 
 // Drawn as nothing in the Myanmar font, so that English alone stands as high as the Myanmar next to it.
 const SAME_HEIGHT = "\u200B";
@@ -49,18 +63,23 @@ export type MmTextProps = Fonts &
 
 /** Text whose Myanmar and other words each keep their own font on one line, in a line tall enough for both. */
 export function MmText({ font, mmFont, line = LINE, tall, style, children, ...props }: MmTextProps) {
-  const words = Children.toArray(children).filter(isWords).join("");
+  const outer = useContext(Outer);
+  const { fontFamily = font, fontSize = outer?.fontSize ?? 14, lineHeight } = StyleSheet.flatten(style) ?? {};
+  const words = wordsIn(children);
+  const own = { font: fontFamily, mmFont, line, fontSize };
   if (!hasMyanmar(words) && !(tall && words))
-    return <Text {...props} style={[style, { fontFamily: font }]}>{children}</Text>;
+    return <Outer.Provider value={own}><Text {...props} style={[style, { fontFamily }]}>{children}</Text></Outer.Provider>;
   return (
-    <Text {...props} style={[style, textLine(style, line), { fontFamily: mmFont }]}>
-      {Children.map(children, (child) =>
-        isWords(child)
-          ? splitMyanmar(String(child)).map(({ text, myanmar }, at) =>
-              myanmar ? text : <Text key={at} style={{ fontFamily: font }}>{text}</Text>)
-          : child)}
-      {roomAtEnd(words)}
-    </Text>
+    <Outer.Provider value={own}>
+      <Text {...props} style={[style, textLine(lineHeight, fontSize, line), { fontFamily: mmFont }]}>
+        {Children.map(children, (child) =>
+          isWords(child)
+            ? splitMyanmar(String(child)).map(({ text, myanmar }, at) =>
+                myanmar ? text : <Text key={at} style={{ fontFamily }}>{text}</Text>)
+            : child)}
+        {!outer && roomAtEnd(words)}
+      </Text>
+    </Outer.Provider>
   );
 }
 
@@ -73,6 +92,7 @@ export type MmTextInputProps = Fonts & TextInputProps;
 export function MmTextInput({ font, mmFont, line = LINE, style, onChangeText, ...props }: MmTextInputProps) {
   const [typed, setTyped] = useState(props.defaultValue);
   const value = props.value ?? typed;
+  const { fontFamily = font, fontSize = 14, lineHeight } = StyleSheet.flatten(style) ?? {};
   return (
     <TextInput
       {...props}
@@ -82,7 +102,11 @@ export function MmTextInput({ font, mmFont, line = LINE, style, onChangeText, ..
         setTyped(text);
         onChangeText?.(text);
       }}
-      style={[style, fieldLine(style, line), { fontFamily: hasMyanmar(value || props.placeholder || "") ? mmFont : font }]}
+      style={[
+        style,
+        tallLine(lineHeight, fontSize, line * enlargedBy()),
+        { fontFamily: hasMyanmar(value || props.placeholder || "") ? mmFont : fontFamily },
+      ]}
     />
   );
 }
