@@ -12,6 +12,7 @@
   "exports": {
     ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
     "./native": { "types": "./dist/native.d.ts", "default": "./dist/native.js" },
+    "./patch": { "types": "./dist/patch.d.ts", "default": "./dist/patch.js" },
     "./style.css": "./dist/style.css"
   },
   "scripts": {
