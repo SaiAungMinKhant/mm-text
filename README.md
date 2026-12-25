@@ -2,7 +2,7 @@
 
 Myanmar text that is never cut, on the web and in React Native.
 
-ဝဘ်ဆိုက်နှင့် React Native တွင် မြန်မာစာ အပေါ်အောက် ပြတ်မသွားစေရန်။
+[မြန်မာဘာသာဖြင့် ဖတ်ရန်](README.my.md)
 
 ![The same words in Burmese, Shan, Mon and Karen: cut without mm-text, whole with it](docs/before-after.png)
 
