@@ -10,21 +10,23 @@ type Typed = HTMLInputElement | HTMLTextAreaElement;
 const isTyped = (node: unknown): node is Typed =>
   node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement;
 
-/** The element to mark for a text. Editors such as TipTap redraw what is changed inside them, so they are marked whole. */
+/** Editors such as TipTap redraw what is changed inside them, so they are marked whole. */
 const holderOf = (element: Element) => {
   let holder = element.closest("select") ?? element;
-  for (let at = element.closest(EDITABLE); at; at = at.parentElement?.closest(EDITABLE) ?? null) holder = at;
+  for (let editor = element.closest(EDITABLE); editor; editor = editor.parentElement?.closest(EDITABLE) ?? null) holder = editor;
   return holder;
 };
 
-/** What a reader sees in an element itself, without what is in the elements inside it. */
+/** Without what is in the elements inside it: those are marked by themselves. */
 const textOf = (element: Element) =>
   isTyped(element)
     ? // A hint counts while it is hidden too, or the field would change its height at the first letter.
       element.value + element.placeholder
-    : element instanceof HTMLSelectElement || element.matches(EDITABLE)
-      ? element.textContent
-      : [...element.childNodes].map((node) => (node instanceof Text ? node.data : "")).join("");
+    : element instanceof HTMLSelectElement
+      ? [element.textContent, ...[...element.querySelectorAll("[label]")].map((part) => part.getAttribute("label"))].join("")
+      : element.matches(EDITABLE)
+        ? element.textContent
+        : [...element.childNodes].map((node) => (node instanceof Text ? node.data : "")).join("");
 
 /** Marks every element whose own text holds Myanmar script with data-mm, now and as the page changes. Returns a stop. */
 export function markMyanmar(root: HTMLElement = document.body) {
@@ -49,7 +51,7 @@ export function markMyanmar(root: HTMLElement = document.body) {
       if (type === "characterData") {
         if (target.parentElement) found.add(holderOf(target.parentElement));
       } else if (type === "attributes") {
-        if (isTyped(target)) found.add(target);
+        found.add(isTyped(target) ? target : holderOf(target as Element));
       } else if (target instanceof Element) {
         found.add(holderOf(target));
         for (const added of addedNodes) if (added instanceof Element) holdersIn(added, found);
@@ -58,7 +60,7 @@ export function markMyanmar(root: HTMLElement = document.body) {
     found.forEach(check);
   });
   observer.observe(root, {
-    childList: true, characterData: true, subtree: true, attributeFilter: ["value", "placeholder"],
+    childList: true, characterData: true, subtree: true, attributeFilter: ["value", "placeholder", "type", "label"],
   });
   const stopFields = watchFields(root, check);
   // A form tells of a reset before it happens.
