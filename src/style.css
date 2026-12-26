@@ -9,5 +9,13 @@
   /* Browsers give a dropdown its own line height whatever a page says, so it gets the height instead. */
   &:is(select) {
     min-height: calc(var(--mm-line, 1.9) * 1em + 4px);
+
+    /* That height has the padding of the page in it, so where a browser can, only the line is made taller. */
+    @supports (height: calc-size(auto, size)) {
+      &:not([multiple], [size]) {
+        line-height: normal;
+        min-height: calc-size(fit-content, size - 1lh + var(--mm-line, 1.9) * 1em);
+      }
+    }
   }
 }
