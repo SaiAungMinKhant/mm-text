@@ -2,56 +2,73 @@ import { hasMyanmar } from "./script.ts";
 
 const SILENT = "script, style, noscript, template, option, optgroup";
 const FIELDS = "input:not([type=password]), textarea, select";
+const EDITABLE = "[contenteditable]:not([contenteditable=false])";
+/** The elements marked here, and not by the page itself. Kept through a stop, so that a new start knows them. */
+const marked = new WeakSet<Element>();
 
 type Typed = HTMLInputElement | HTMLTextAreaElement;
 const isTyped = (node: unknown): node is Typed =>
   node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement;
 
+/** The element to mark for a text. Editors such as TipTap redraw what is changed inside them, so they are marked whole. */
+const holderOf = (element: Element) => {
+  let holder = element.closest("select") ?? element;
+  for (let at = element.closest(EDITABLE); at; at = at.parentElement?.closest(EDITABLE) ?? null) holder = at;
+  return holder;
+};
+
 /** What a reader sees in an element itself, without what is in the elements inside it. */
 const textOf = (element: Element) =>
   isTyped(element)
-    ? element.value || element.placeholder
-    : element instanceof HTMLSelectElement
+    ? // A hint counts while it is hidden too, or the field would change its height at the first letter.
+      element.value + element.placeholder
+    : element instanceof HTMLSelectElement || element.matches(EDITABLE)
       ? element.textContent
       : [...element.childNodes].map((node) => (node instanceof Text ? node.data : "")).join("");
 
 /** Marks every element whose own text holds Myanmar script with data-mm, now and as the page changes. Returns a stop. */
 export function markMyanmar(root: HTMLElement = document.body) {
-  const marked = new WeakSet<Element>();
-  const check = (at: Element | null) => {
-    const element = at?.closest("select") ?? at;
-    if (!element || element.matches(SILENT) || element.matches("[type=password]")) return;
+  const check = (element: Element) => {
+    if (element.matches(SILENT) || element.matches("[type=password]")) return;
     const myanmar = hasMyanmar(textOf(element) ?? "");
     if (myanmar && !element.hasAttribute("data-mm")) {
       element.setAttribute("data-mm", "");
       marked.add(element);
     } else if (!myanmar && marked.delete(element)) element.removeAttribute("data-mm");
   };
-  const checkWithin = (node: Element) => {
+  const holdersIn = (node: Element, found = new Set<Element>()) => {
     const texts = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
-    while (texts.nextNode()) check(texts.currentNode.parentElement);
-    for (const field of node.querySelectorAll(FIELDS)) check(field);
-    if (node.matches(FIELDS)) check(node);
+    while (texts.nextNode()) found.add(holderOf(texts.currentNode.parentElement!));
+    for (const field of node.querySelectorAll(FIELDS)) found.add(field);
+    if (node.matches(FIELDS)) found.add(node);
+    return found;
   };
   const observer = new MutationObserver((records) => {
+    const found = new Set<Element>();
     for (const { type, target, addedNodes } of records) {
-      if (type === "characterData") check(target.parentElement);
-      else if (type === "attributes") {
-        if (isTyped(target)) check(target);
+      if (type === "characterData") {
+        if (target.parentElement) found.add(holderOf(target.parentElement));
+      } else if (type === "attributes") {
+        if (isTyped(target)) found.add(target);
       } else if (target instanceof Element) {
-        check(target);
-        for (const added of addedNodes) if (added instanceof Element) checkWithin(added);
+        found.add(holderOf(target));
+        for (const added of addedNodes) if (added instanceof Element) holdersIn(added, found);
       }
     }
+    found.forEach(check);
   });
   observer.observe(root, {
     childList: true, characterData: true, subtree: true, attributeFilter: ["value", "placeholder"],
   });
   const stopFields = watchFields(root, check);
-  checkWithin(root);
+  // A form tells of a reset before it happens.
+  const reset = ({ target }: Event) => setTimeout(() => holdersIn(target as Element).forEach(check));
+  root.addEventListener("reset", reset);
+  holdersIn(root).forEach(check);
   return () => {
     observer.disconnect();
     stopFields();
+    root.removeEventListener("reset", reset);
   };
 }
 
@@ -61,12 +78,13 @@ function watchFields(root: HTMLElement, check: (field: Typed) => void) {
     if (isTyped(target)) check(target);
   };
   root.addEventListener("input", typed);
+  let stopped = false;
 
   const undo = [HTMLInputElement.prototype, HTMLTextAreaElement.prototype].map((fields) => {
     const own = Object.getOwnPropertyDescriptor(fields, "value")!;
     const set = function (this: Typed, value: string) {
       own.set!.call(this, value);
-      if (root.contains(this)) check(this);
+      if (!stopped && root.contains(this)) check(this);
     };
     Object.defineProperty(fields, "value", { ...own, set });
     return () => {
@@ -74,6 +92,7 @@ function watchFields(root: HTMLElement, check: (field: Typed) => void) {
     };
   });
   return () => {
+    stopped = true;
     root.removeEventListener("input", typed);
     for (const back of undo) back();
   };
