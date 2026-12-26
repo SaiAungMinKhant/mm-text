@@ -1,7 +1,8 @@
 import { useContext } from "react";
-import { Platform, TextInput, type TextInputProps, type TextProps } from "react-native";
+import { Platform, TextInput } from "react-native";
 
-import { type Fonts, MmText, MmTextInput, type MmTextInputProps, type MmTextProps, Outer } from "./native.tsx";
+import { type Fonts, MmText, MmTextInput, type MmTextInputProps, type MmTextProps } from "./native.tsx";
+import { Outer } from "./outer.ts";
 
 declare const require: (name: "react-native") => object;
 
@@ -14,11 +15,11 @@ declare const require: (name: "react-native") => object;
 export function patchText(fonts: Fonts) {
   // On the web, markMyanmar does this for the whole page.
   if (Platform.OS === "web") return;
-  const PatchedText = (props: TextProps & Partial<MmTextProps>) => {
+  const PatchedText = (props: Partial<MmTextProps>) => {
     const { font, mmFont, line } = useContext(Outer) ?? fonts;
     return <MmText font={font} mmFont={mmFont} line={line} {...props} />;
   };
-  const PatchedInput = (props: TextInputProps & Partial<MmTextInputProps>) => <MmTextInput {...fonts} {...props} />;
+  const PatchedInput = (props: Partial<MmTextInputProps>) => <MmTextInput {...fonts} {...props} />;
   PatchedText.displayName = "Text";
   PatchedInput.displayName = "TextInput";
   PatchedInput.State = TextInput.State;
