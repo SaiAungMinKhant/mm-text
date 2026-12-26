@@ -2,10 +2,7 @@
 const TALL = ["န္တျြွှူ", "ကျွန်ုပ်", "ဂ္ဂြိုဟ်", "ဥ္ဈ", "ဤ", "ကြောင့်", "သန္နိဌာန်", "မၞိဟ်ဂမၠိုၚ်"];
 const SIZE = 1000;
 
-/**
- * The line height that a pair of fonts needs. `whole` is safe in a box that cuts what sticks out of it, `apart` only
- * keeps one line from touching the next.
- */
+/** The line height that a pair of fonts needs, for --mm-line. */
 export async function measureLine(latin: string, myanmar: string) {
   const [a, b] = [`${SIZE}px "${latin}"`, `${SIZE}px "${myanmar}"`];
   const found = await Promise.all([document.fonts.load(a, "A"), document.fonts.load(b, TALL.join(""))]);
@@ -21,9 +18,5 @@ export async function measureLine(latin: string, myanmar: string) {
   const above = Math.max(...ink.map((m) => m.actualBoundingBoxAscent));
   const below = Math.max(...ink.map((m) => m.actualBoundingBoxDescent));
   // Browsers round the parts of a line to whole pixels, so a little is added.
-  const up = (n: number) => Math.ceil(n * 100 + 2) / 100;
-  return {
-    whole: up((2 * Math.max(above - middle, below + middle)) / SIZE),
-    apart: up((above + below) / SIZE),
-  };
+  return Math.ceil(((2 * Math.max(above - middle, below + middle)) / SIZE) * 100 + 2) / 100;
 }
